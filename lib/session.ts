@@ -1,14 +1,21 @@
 "use client";
 // The flow's state lives in the browser's sessionStorage (cleared when the tab closes).
-// No database, and the resume itself is never kept anywhere.
+// The resume itself is never kept anywhere.
 import { useSyncExternalStore } from "react";
+import type { RankingMode } from "@/lib/ranking";
 import type { Match, Preferences, Profile } from "@/lib/schemas";
+
+export type JobSourceInfo = { name: string; live: boolean; notice: string | null };
 
 type FlowState = {
   prefs?: Preferences;
   profile?: Profile;
   matches?: Match[];
   mock?: boolean;
+  jobSource?: JobSourceInfo;
+  /** Directory version the matches were ranked with (to detect stale alumni counts). */
+  rankedWith?: string | null;
+  rankingMode?: RankingMode;
 };
 
 const KEY = "ktpursuit:flow";

@@ -1,6 +1,8 @@
-// v1 alumni gate: a shared chapter passcode (CHAPTER_PASSCODE env var).
+// Development gate: a shared chapter passcode (CHAPTER_PASSCODE env var).
 // Entering it sets an httpOnly cookie holding an HMAC of the passcode, so the cookie
 // can't be forged and changing the passcode logs everyone out.
+// Production member access uses Supabase Auth (lib/auth/access.ts); the passcode can only
+// unlock the fake sample directory there.
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 export const COOKIE = "ktp_alumni";
@@ -9,6 +11,10 @@ function passcode(): string | null {
   if (process.env.CHAPTER_PASSCODE) return process.env.CHAPTER_PASSCODE;
   // Local dev convenience. In production, no passcode = gate stays locked.
   return process.env.NODE_ENV === "production" ? null : "ktp-dev";
+}
+
+export function passcodeConfigured(): boolean {
+  return passcode() !== null;
 }
 
 function token(code: string) {

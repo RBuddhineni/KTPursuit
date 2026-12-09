@@ -80,34 +80,24 @@ export const Job = z.object({
   niceToHaveSkills: z.array(z.string()),
   description: z.string(),
   url: z.string(),
+  // Where the listing came from. "sample" = seeded demo data, never presented as open.
+  source: z.string().default("sample"),
+  freshness: z.enum(["demo", "live", "stale"]).default("demo"),
+  postedAt: z.string().nullable().default(null),
+  expiresAt: z.string().nullable().default(null),
 });
 export type Job = z.infer<typeof Job>;
 
 export type Match = {
   job: Job;
-  score: number; // final 0–100
-  breakdown: { skills: number; interest: number; level: number; ai: number }; // each 0–1
+  /** Best Overall Match score, 0–100 (see lib/ranking.ts). Recomputed in the browser when alumni counts change. */
+  score: number;
+  /** Each part 0–1. network = diminishing-returns score of the alumni count. */
+  breakdown: { skills: number; interest: number; level: number; ai: number; network: number };
+  /** Unique KTP members with reported experience at the company. */
+  alumniCount: number;
+  locationOk: boolean;
   matchedSkills: string[];
   missingSkills: string[];
   reason: string;
 };
-
-export const Alumnus = z.object({
-  id: z.string(),
-  name: z.string(),
-  ktpClass: z.string(),
-  gradYear: z.number(),
-  major: z.string(),
-  email: z.string(),
-  linkedin: z.string(),
-  experiences: z.array(
-    z.object({
-      company: z.string(),
-      title: z.string(),
-      type: z.enum(["internship", "full-time"]),
-      startYear: z.number(),
-      endYear: z.number().nullable(),
-    }),
-  ),
-});
-export type Alumnus = z.infer<typeof Alumnus>;

@@ -48,7 +48,12 @@ function ReviewForm({ initial, prefs, mock }: { initial: Profile; prefs: Prefere
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Matching failed.");
-      saveFlow({ matches: data.matches, mock: data.mock });
+      saveFlow({
+        matches: data.matches,
+        mock: data.mock,
+        jobSource: data.jobSource,
+        rankedWith: data.directory?.version ?? null,
+      });
       router.push("/results");
     } catch (err) {
       clearTimeout(timer);

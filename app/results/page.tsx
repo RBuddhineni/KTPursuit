@@ -1,16 +1,20 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { AccessPanel } from "@/components/access";
 import { DevBanner } from "@/components/flow";
-import { type AlumniState, JobCard, UnlockForm } from "@/components/results";
+import { RankingToggle } from "@/components/ranking-toggle";
+import { JobCard, type NetworkState } from "@/components/results";
 import { LinkButton } from "@/components/ui";
+import type { NetworkResponse } from "@/lib/directory/types";
+import { applyNetworkCounts, sortMatches, type RankingMode } from "@/lib/ranking";
 import type { Match, Profile } from "@/lib/schemas";
-import { loadFlow, useMounted } from "@/lib/session";
+import { type JobSourceInfo, loadFlow, saveFlow, useMounted } from "@/lib/session";
 
 export default function ResultsPage() {
   const mounted = useMounted();
   if (!mounted) return null;
-  const { matches, profile, mock } = loadFlow();
-  if (!matches) {
+  const flow = loadFlow();
+  if (!flow.matches) {
     return (
       <div className="mx-auto max-w-md px-4 py-20 text-center">
         <p className="text-muted">No matches yet.</p>
@@ -18,84 +22,152 @@ export default function ResultsPage() {
       </div>
     );
   }
-  return <Results matches={matches} profile={profile} mock={mock} />;
+  return (
+    <Results
+      matches={flow.matches}
+      profile={flow.profile}
+      mock={flow.mock}
+      jobSource={flow.jobSource}
+      rankedWith={flow.rankedWith ?? null}
+      initialMode={flow.rankingMode ?? "overall"}
+    />
+  );
 }
 
 const select = "rounded-xl border border-line bg-white px-3 py-2 text-sm";
 
-function Results({ matches, profile, mock }: { matches: Match[]; profile?: Profile; mock?: boolean }) {
+type Props = {
+  matches: Match[];
+  profile?: Profile;
+  mock?: boolean;
+  jobSource?: JobSourceInfo;
+  rankedWith: string | null;
+  initialMode: RankingMode;
+};
+
+/** Older saved sessions may lack the newer fields; fill neutral defaults. */
+function upgrade(m: Match): Match {
+  return {
+    ...m,
+    alumniCount: m.alumniCount ?? 0,
+    locationOk: m.locationOk ?? true,
+    breakdown: { ...m.breakdown, network: m.breakdown.network ?? 0 },
+  };
+}
+
+function Results({ matches: saved, profile, mock, jobSource, rankedWith, initialMode }: Props) {
+  const [mode, setMode] = useState<RankingMode>(initialMode);
   const [category, setCategory] = useState("all");
   const [type, setType] = useState("all");
   const [remoteOnly, setRemoteOnly] = useState(false);
   const [minScore, setMinScore] = useState(0);
-  const [alumni, setAlumni] = useState<AlumniState>({ status: "loading" });
+  const [data, setData] = useState<NetworkResponse | null>(null);
+  const [failed, setFailed] = useState(false);
 
-  const companies = useMemo(() => [...new Set(matches.map((m) => m.job.company))], [matches]);
-  const categories = useMemo(() => [...new Set(matches.map((m) => m.job.category))], [matches]);
+  const base = useMemo(() => saved.map(upgrade), [saved]);
+  const companies = useMemo(() => [...new Set(base.map((m) => m.job.company))], [base]);
+  const categories = useMemo(() => [...new Set(base.map((m) => m.job.category))], [base]);
 
-  const loadAlumni = useCallback(async () => {
+  const loadNetwork = useCallback(async () => {
     try {
       const res = await fetch("/api/alumni", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ companies }),
       });
-      const data = await res.json();
       if (!res.ok) throw new Error();
-      setAlumni(
-        data.unlocked
-          ? { status: "unlocked", total: data.total, byCompany: data.byCompany }
-          : { status: "locked", total: data.total, counts: data.counts },
-      );
+      setData((await res.json()) as NetworkResponse);
+      setFailed(false);
     } catch {
-      setAlumni({ status: "error" });
+      setFailed(true);
     }
   }, [companies]);
 
   useEffect(() => {
     // Fetch is async; state is set once the response arrives.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    loadAlumni();
-  }, [loadAlumni]);
+    loadNetwork();
+  }, [loadNetwork]);
 
-  const totalAlumni = alumni.status === "locked" || alumni.status === "unlocked" ? alumni.total : null;
-  const companiesWithAlumni =
-    alumni.status === "locked" ? Object.values(alumni.counts).filter((n) => n > 0).length
-    : alumni.status === "unlocked" ? Object.values(alumni.byCompany).filter((l) => l.length > 0).length
-    : null;
+  const network: NetworkState = failed
+    ? { status: "error" }
+    : !data
+      ? { status: "loading" }
+      : { status: "ready", member: data.access.level !== "none", byCompany: data.companies };
 
-  const shown = matches.filter(
-    (m) =>
-      (category === "all" || m.job.category === category) &&
-      (type === "all" || m.job.type === type) &&
-      (!remoteOnly || m.job.remote) &&
-      m.score >= minScore,
+  // Fresh counts from the directory → recompute scores locally (no new upload, no AI call).
+  const counts = useMemo(
+    () => (data ? Object.fromEntries(Object.entries(data.companies).map(([name, c]) => [name, c.stats.total])) : null),
+    [data],
   );
+  const rescored = useMemo(() => applyNetworkCounts(base, counts), [base, counts]);
+  const stale = !!data?.directory.version && !!rankedWith && data.directory.version !== rankedWith;
+
+  const shown = sortMatches(
+    rescored.filter(
+      (m) =>
+        (category === "all" || m.job.category === category) &&
+        (type === "all" || m.job.type === type) &&
+        (!remoteOnly || m.job.remote) &&
+        m.score >= minScore,
+    ),
+    mode,
+  );
+  const withAlumni = data ? Object.values(data.companies).filter((c) => c.stats.total > 0).length : null;
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6">
+    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 sm:py-12">
       <DevBanner show={mock} />
+      {jobSource && !jobSource.live && (
+        <p className="mb-4 rounded-xl border border-warn/30 bg-amber-50 px-4 py-2 text-sm text-warn">
+          {jobSource.notice ? `${jobSource.notice} ` : ""}These are sample listings for demonstration, not confirmed open positions. Use the search links to find current openings.
+        </p>
+      )}
+      {data?.directory.demo && (
+        <p className="mb-4 rounded-xl border border-warn/30 bg-amber-50 px-4 py-2 text-sm text-warn">
+          Demo mode: the KTP network below is invented sample data, not the real directory.
+        </p>
+      )}
+      {data?.directory.source === "unconfigured" && (
+        <p className="mb-4 rounded-xl border border-line bg-white px-4 py-2 text-sm text-muted">
+          The KTP alumni directory isn&apos;t connected on this deployment yet, so alumni counts show as 0.
+        </p>
+      )}
+
       <h1 className="text-3xl font-bold text-navy">Your matches</h1>
       <p className="mt-2 text-muted">
-        {matches.length} roles ranked by fit{profile?.name ? ` for ${profile.name}` : ""}.
+        {base.length} roles picked for{profile?.name ? ` ${profile.name}` : " you"} from your resume, interests and class year, with the KTP network at each company.
       </p>
 
-      <section className="mt-6 rounded-2xl bg-navy p-6 text-white shadow-sm" aria-label="Your KTP network">
+      <div className="mt-6">
+        <RankingToggle
+          mode={mode}
+          onChange={(m) => {
+            setMode(m);
+            saveFlow({ rankingMode: m });
+          }}
+        />
+      </div>
+
+      <section className="mt-6 rounded-2xl bg-navy p-5 text-white shadow-sm sm:p-6" aria-label="Your KTP network">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-white/70">Your KTP network</h2>
-        {totalAlumni === null ? (
-          <p className="mt-2 text-white/80">{alumni.status === "error" ? "Couldn't load alumni." : "Checking the KTP network…"}</p>
-        ) : (
-          <p className="mt-2 text-2xl font-bold">
-            {totalAlumni} {totalAlumni === 1 ? "alum" : "alumni"}{" "}
-            <span className="text-base font-normal text-white/80">
-              across {companiesWithAlumni} of your {companies.length} matched companies
-            </span>
+        {failed ? (
+          <p className="mt-2 text-white/80">
+            Couldn&apos;t load the KTP network right now, so scores use the alumni counts from when you were matched.{" "}
+            <button type="button" className="underline" onClick={loadNetwork}>Try again</button>
           </p>
-        )}
-        {alumni.status === "locked" && (
+        ) : !data ? (
+          <p className="mt-2 text-white/80">Checking the KTP network…</p>
+        ) : (
           <>
-            <p className="mt-2 text-sm text-white/80">Alumni contact info is for KTP members only. Enter the chapter passcode to view it.</p>
-            <UnlockForm onUnlocked={loadAlumni} />
+            <p className="mt-2 text-2xl font-bold">
+              {withAlumni} of {companies.length}{" "}
+              <span className="text-base font-normal text-white/80">matched companies have KTP connections</span>
+            </p>
+            {stale && (
+              <p className="mt-2 text-sm text-white/80">The alumni directory was updated since you were matched; scores have been recalculated with the new counts.</p>
+            )}
+            <AccessPanel session={data} onChanged={loadNetwork} />
           </>
         )}
       </section>
@@ -122,14 +194,18 @@ function Results({ matches, profile, mock }: { matches: Match[]; profile?: Profi
         </label>
       </div>
 
-      <div className="mt-6 space-y-4">
+      <ol className="mt-6 space-y-4" aria-label={mode === "alumni" ? "Roles sorted by KTP alumni" : "Roles sorted by overall match"}>
         {shown.length === 0 && (
-          <p className="rounded-2xl border border-line bg-white p-8 text-center text-muted">
+          <li className="rounded-2xl border border-line bg-white p-8 text-center text-muted">
             No roles match these filters. Try lowering the minimum match or clearing filters.
-          </p>
+          </li>
         )}
-        {shown.map((m) => <JobCard key={m.job.id} match={m} alumni={alumni} profile={profile} />)}
-      </div>
+        {shown.map((m) => (
+          <li key={m.job.id}>
+            <JobCard match={m} network={network} profile={profile} />
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }
