@@ -1,12 +1,8 @@
 /**
- * KTPursuit match score
- * =====================
- * Every recommended role gets a 0–100% score built from four parts:
- *
- *   final = 100 × ( 0.40 × skills      how many of the job's skills you already have
- *                 + 0.20 × interest    is it in a field you said you want?
- *                 + 0.15 × level       is it right for your class year?
- *                 + 0.25 × ai )        the AI's holistic judgment of your resume vs. the job
+ * KTPursuit matching: eligibility filtering + score parts.
+ * =======================================================
+ * The weights and the final formula live in lib/ranking.ts (Best Overall Match):
+ *   skills 32% · interests 16% · class-year fit 12% · AI assessment 20% · KTP network 20%
  *
  * Before scoring, we FILTER OUT roles that don't make sense for you at all:
  *   - wrong role type (you asked for internships, it's full-time, or vice versa)
@@ -14,16 +10,17 @@
  *     for seniors, grad students and new grads; mid/senior roles are never shown)
  *   - programs restricted to other class years (e.g. a freshman/sophomore-only program)
  *   - fields you didn't pick
- * We use class year, never age.
+ * We use class year, never age. Alumni presence can't bring back a filtered-out role.
  *
- * To keep the AI call fast and cheap, only the top candidates (by the first three parts)
- * are sent to the AI, all in a single request.
+ * To keep the AI call fast and cheap, only a shortlist goes to the AI, in one request:
+ * the top roles by the non-AI parts, plus the eligible roles with the most KTP alumni
+ * (so "Most KTP Alumni" mode has well-judged roles to show too).
  */
+import { RANKING_WEIGHTS, networkScore, overallScore, weightedScore } from "@/lib/ranking";
 import type { Job, Match, Preferences, Profile } from "@/lib/schemas";
 
-export const WEIGHTS = { skills: 0.4, interest: 0.2, level: 0.15, ai: 0.25 };
-const AI_CANDIDATES = 15; // how many top roles the AI judges
-const LOCATION_MISS_PENALTY = 0.9; // ×0.9 if the job isn't where you want and isn't remote-OK
+const AI_CANDIDATES = 15; // top roles by the non-AI parts that the AI judges
+const AI_ALUMNI_CANDIDATES = 5; // plus this many extra eligible roles with the most alumni
 
 // ---------- 1. Skills overlap ----------
 
@@ -71,6 +68,8 @@ export function skillsOverlap(profileSkills: string[], job: Job) {
   for (const s of job.niceToHaveSkills) {
     if (have.has(normalizeSkill(s))) { nice++; matched.push(s); }
   }
+  // A listing with no skills at all (some live postings) gets a neutral score, not a perfect one.
+  if (!job.requiredSkills.length && !job.niceToHaveSkills.length) return { score: 0.5, matched, missing };
   const reqScore = job.requiredSkills.length ? req / job.requiredSkills.length : 1;
   const niceScore = job.niceToHaveSkills.length ? nice / job.niceToHaveSkills.length : 0;
   return { score: 0.8 * reqScore + 0.2 * niceScore, matched, missing };
@@ -110,7 +109,7 @@ export function levelScore(job: Job, prefs: Preferences): number | null {
   return 1;
 }
 
-function locationOk(job: Job, prefs: Preferences) {
+export function locationOk(job: Job, prefs: Preferences) {
   const want = prefs.location.trim().toLowerCase();
   if (!want) return true;
   if (job.remote && prefs.remoteOk) return true;
@@ -120,40 +119,70 @@ function locationOk(job: Job, prefs: Preferences) {
 // ---------- Put it together ----------
 
 type Judge = (jobs: Job[]) => Promise<Map<string, { fit: number; reason: string }>>;
+/** Unique KTP alumni per company name. Must come from the real directory store. */
+type AlumniCounts = (companies: string[]) => Promise<Record<string, number>>;
 
-export async function rankJobs(profile: Profile, prefs: Preferences, jobs: Job[], judge: Judge): Promise<Match[]> {
-  // Step 1: filter + score the parts that don't need AI.
-  const candidates = jobs.flatMap((job) => {
+// Same weights minus the AI part (normalized), used to pick which roles the AI should judge.
+const PRE_AI_WEIGHTS = {
+  skills: RANKING_WEIGHTS.skills,
+  interest: RANKING_WEIGHTS.interest,
+  level: RANKING_WEIGHTS.level,
+  network: RANKING_WEIGHTS.network,
+};
+
+export async function rankJobs(
+  profile: Profile,
+  prefs: Preferences,
+  jobs: Job[],
+  judge: Judge,
+  alumniCounts: AlumniCounts = async () => ({}),
+): Promise<Match[]> {
+  // Step 1: eligibility filter + the parts that don't need AI.
+  const eligible = jobs.flatMap((job) => {
     const level = levelScore(job, prefs);
     const interest = interestScore(job, prefs);
     if (level === null || interest === 0) return [];
-    const skills = skillsOverlap(profile.skills, job);
-    const pre =
-      (WEIGHTS.skills * skills.score + WEIGHTS.interest * interest + WEIGHTS.level * level) /
-      (WEIGHTS.skills + WEIGHTS.interest + WEIGHTS.level);
-    return [{ job, level, interest, skills, pre }];
+    return [{ job, level, interest, skills: skillsOverlap(profile.skills, job) }];
   });
 
-  // Step 2: AI judges the top candidates in one batch.
-  const top = candidates.sort((a, b) => b.pre - a.pre).slice(0, AI_CANDIDATES);
+  // Step 2: alumni counts for the eligible companies (aggregate numbers only).
+  const counts = eligible.length ? await alumniCounts([...new Set(eligible.map((c) => c.job.company))]) : {};
+  const scored = eligible.map((c) => {
+    const alumniCount = counts[c.job.company] ?? 0;
+    const pre = weightedScore(
+      { skills: c.skills.score, interest: c.interest, level: c.level, network: networkScore(alumniCount) },
+      PRE_AI_WEIGHTS,
+    );
+    return { ...c, alumniCount, pre };
+  });
+
+  // Step 3: shortlist for the AI: best by the non-AI parts, plus the most-alumni roles.
+  const byPre = [...scored].sort((a, b) => b.pre - a.pre || a.job.id.localeCompare(b.job.id));
+  const shortlist = byPre.slice(0, AI_CANDIDATES);
+  const extra = [...scored]
+    .filter((c) => c.alumniCount > 0 && !shortlist.includes(c))
+    .sort((a, b) => b.alumniCount - a.alumniCount || b.pre - a.pre)
+    .slice(0, AI_ALUMNI_CANDIDATES);
+  const top = [...shortlist, ...extra];
   const fits = await judge(top.map((c) => c.job));
 
-  // Step 3: combine.
+  // Step 4: combine.
   return top
-    .map(({ job, level, interest, skills }) => {
+    .map(({ job, level, interest, skills, alumniCount }) => {
       const fit = fits.get(job.id);
       const ai = (fit?.fit ?? 50) / 100;
-      let score =
-        100 * (WEIGHTS.skills * skills.score + WEIGHTS.interest * interest + WEIGHTS.level * level + WEIGHTS.ai * ai);
-      if (!locationOk(job, prefs)) score *= LOCATION_MISS_PENALTY;
+      const breakdown = { skills: skills.score, interest, level, ai, network: networkScore(alumniCount) };
+      const ok = locationOk(job, prefs);
       return {
         job,
-        score: Math.round(score),
-        breakdown: { skills: skills.score, interest, level, ai },
+        score: overallScore(breakdown, ok),
+        breakdown,
+        alumniCount,
+        locationOk: ok,
         matchedSkills: skills.matched,
         missingSkills: skills.missing,
         reason: fit?.reason ?? "",
       };
     })
-    .sort((a, b) => b.score - a.score);
+    .sort((a, b) => b.score - a.score || a.job.id.localeCompare(b.job.id));
 }

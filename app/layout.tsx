@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
+import { AccountMenu } from "@/components/access";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -21,10 +22,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <Link href="/" className="text-xl font-bold tracking-tight text-navy">
               KTP<span className="text-accent">ursuit</span>
             </Link>
-            <nav className="flex gap-4 text-sm font-medium text-muted">
+            <nav className="flex items-center gap-4 text-sm font-medium text-muted">
               <Link href="/upload" className="hover:text-navy">
                 Get matched
               </Link>
+              <AccountMenu />
             </nav>
           </div>
         </header>

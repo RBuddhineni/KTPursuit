@@ -1,0 +1,65 @@
+{
+ "_comment": "FAKE SAMPLE recruiting-form responses for development and demos. Real responses are imported into Supabase and must never be committed.",
+ "header": [
+  "Timestamp",
+  "Your Name (optional)",
+  "Company Name",
+  "Role Applied To (Specify New Grad vs Intern, Season, and Year)",
+  "What Stages of the Interview Process did you go through? (i.e. phone screen, OA, behavioral/technical interview, onsite or virtual onsite, etc.)",
+  "Please input some details about the process that you went through (helpful things to include: what questions were asked, difficulty of technical questions, overall \"vibe\" of the company)",
+  "Input any recruiter name and emails here (optional)",
+  "Any other information that would be helpful to know?"
+ ],
+ "rows": [
+  [
+   "10/10/2024 11:45:58",
+   "Sample Student A",
+   "Google",
+   "Software Engineering Intern - Summer 2025",
+   "1. OA\n2. Two technical interviews",
+   "OA was two medium-difficulty coding questions. Interviews were 45 minutes each with data structures questions.",
+   "Pat Recruiter (pat.recruiter@example.com)",
+   "Practice explaining your thought process out loud."
+  ],
+  [
+   "10/11/2024 09:12:03",
+   "",
+   "Microsoft",
+   "Product Manager Intern, Summer 2025",
+   "Recruiter phone screen -> behavioral interview -> final round (3 interviews)",
+   "Lots of product sense questions: how would you improve a product you use daily.",
+   "",
+   "Applications open in early fall."
+  ],
+  [
+   "10/12/2024 14:30:00",
+   "Sample Student B",
+   "Jane Street Capital",
+   "Quant Trading Intern - Summer 2025",
+   "Phone screen, two technical rounds, onsite",
+   "Mental math and probability games. Very friendly interviewers.",
+   "Sam Hiring - sam.hiring@example.com",
+   "Brush up on expected value."
+  ],
+  [
+   "10/13/2024 16:01:44",
+   "Sample Student C",
+   "Facebook",
+   "Software Engineer, New Grad 2025",
+   "OA, virtual onsite (2 coding, 1 behavioral)",
+   "Two coding rounds at medium difficulty, one behavioral focused on conflict.",
+   "Jordan Talent <jordan.talent@example.com>",
+   ""
+  ],
+  [
+   "10/14/2024 10:00:00",
+   "",
+   "Ford Motor Company",
+   "Data Science Intern - Summer 2025",
+   "HireVue, behavioral interview",
+   "HireVue had 4 behavioral prompts; the interview was with a team manager.",
+   "",
+   ""
+  ]
+ ]
+}
