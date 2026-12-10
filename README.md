@@ -123,6 +123,10 @@ Supabase Postgres, defined in `supabase/migrations/`:
 - **Auth:** Supabase email magic links.
   - A signed-in, verified email gets member access only if it appears in the directory.
   - Emails listed in `ADMIN_EMAILS` get admin access.
+- **Open access (`DIRECTORY_ACCESS=open`).** For deployments that only KTP members can reach, for example embedded behind the chapter app's own login.
+  - Every visitor gets member-level information, with no sign-in.
+  - Contact permissions still apply, and `/admin` still requires an admin sign-in.
+  - A `*.vercel.app` address is reachable by anyone who has the link. While this is on, keep the site behind your app's login, or turn on Vercel Deployment Protection.
 - **The chapter passcode is development-only.** In production it can unlock only the fake sample directory, never real data.
 - **Database:**
   - Row Level Security is enabled and forced on every table, with no policies. All privileges are revoked from `anon` and `authenticated`, so the browser's anon key can read nothing.
@@ -152,6 +156,7 @@ Set these in `.env.local` locally, and in Vercel under Project → Settings → 
 | `JOB_API_PROVIDER` | server | live jobs | Default `jsearch` |
 | `CHAPTER_PASSCODE` | server | development | Defaults to `ktp-dev` locally. Production: sample directory only. |
 | `DIRECTORY_SOURCE` | server | demos | `sample` = show the fake directory, clearly labeled |
+| `DIRECTORY_ACCESS` | server | open access | `open` = no member sign-in; every visitor sees member-level info. Only when the app is reachable solely by KTP members (see below). |
 
 ## Database setup (Supabase)
 

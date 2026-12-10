@@ -33,6 +33,12 @@ Add these under Vercel → Project → Settings → Environment Variables, for t
 | `ANTHROPIC_API_KEY` | Anthropic API key (optional; without it the AI parts run in mock mode) | **yes** |
 | `JOB_API_KEY` | JSearch / RapidAPI key (optional; without it the app shows labeled sample listings) | **yes** |
 
+Optional:
+
+- **`DIRECTORY_ACCESS`** = `open`. Skips member sign-in, so everyone who opens the site sees names, interview reports and recruiter contacts (contact permissions still apply).
+  - Use this only if the site is reachable solely by KTP members, for example embedded behind the chapter app's login.
+  - A `*.vercel.app` link is public to anyone who has it.
+
 Rules for these variables:
 
 - Only the first two variables may start with `NEXT_PUBLIC_`.

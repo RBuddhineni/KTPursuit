@@ -187,7 +187,8 @@ export type DirectoryInfo = {
 
 export type AccessInfo = {
   level: "none" | "member" | "admin";
-  method: "supabase" | "passcode" | null;
+  /** "open" = DIRECTORY_ACCESS=open; the host app is responsible for limiting who can reach it. */
+  method: "supabase" | "passcode" | "open" | null;
   email: string | null;
   reason: "not_in_directory" | "unverified_email" | "auth_error" | null;
 };

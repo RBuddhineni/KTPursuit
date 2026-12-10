@@ -32,9 +32,22 @@ function ReviewForm({ initial, prefs, mock }: { initial: Profile; prefs: Prefere
   const [error, setError] = useState<string | null>(null);
 
   const set = <K extends keyof Profile>(k: K, v: Profile[K]) => setP((cur) => ({ ...cur, [k]: v }));
+  const setExperience = (i: number, patch: Partial<Profile["experiences"][number]>) =>
+    setP((cur) => ({ ...cur, experiences: cur.experiences.map((x, j) => (j === i ? { ...x, ...patch } : x)) }));
+  const addExperience = () =>
+    setP((cur) => ({ ...cur, experiences: [...cur.experiences, { company: "", title: "", dates: "", summary: "" }] }));
+  const removeExperience = (i: number) =>
+    setP((cur) => ({ ...cur, experiences: cur.experiences.filter((_, j) => j !== i) }));
 
   async function findMatches() {
-    const profile = { ...p, skills: skillsText.split(",").map((s) => s.trim()).filter(Boolean) };
+    const profile = {
+      ...p,
+      skills: skillsText.split(",").map((s) => s.trim()).filter(Boolean),
+      // Drop entries the user added but left empty.
+      experiences: p.experiences
+        .map((x) => ({ company: x.company.trim(), title: x.title.trim(), dates: x.dates.trim(), summary: x.summary.trim() }))
+        .filter((x) => x.company || x.title || x.summary),
+    };
     saveFlow({ profile });
     setError(null);
     setStep(1);
@@ -105,14 +118,43 @@ function ReviewForm({ initial, prefs, mock }: { initial: Profile; prefs: Prefere
       </Card>
 
       <Card className="mt-6">
-        <h2 className="mb-3 text-sm font-semibold text-ink">Experience</h2>
-        {p.experiences.length === 0 && <p className="text-sm text-muted">No experience entries found.</p>}
+        <div className="mb-1 flex items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold text-ink">Experience</h2>
+          <button type="button" onClick={addExperience} className="text-sm font-semibold text-accent hover:underline">
+            + Add experience
+          </button>
+        </div>
+        <p className="mb-4 text-xs text-muted">
+          Jobs, internships, research, projects and leadership. Fix anything we got wrong or add what we missed; this is
+          used to judge how well each role fits you.
+        </p>
+        {p.experiences.length === 0 && (
+          <p className="text-sm text-muted">No experience found in your resume. Use &ldquo;Add experience&rdquo; to enter it yourself.</p>
+        )}
         <ul className="space-y-4">
           {p.experiences.map((x, i) => (
-            <li key={i} className="grid gap-2 sm:grid-cols-2">
-              <input aria-label="Title" className={field} value={x.title} onChange={(e) => set("experiences", p.experiences.map((y, j) => (j === i ? { ...y, title: e.target.value } : y)))} />
-              <input aria-label="Company" className={field} value={x.company} onChange={(e) => set("experiences", p.experiences.map((y, j) => (j === i ? { ...y, company: e.target.value } : y)))} />
-              <p className="text-xs text-muted sm:col-span-2">{x.dates} {x.summary && `· ${x.summary}`}</p>
+            <li key={i} className="rounded-xl border border-line p-3">
+              <div className="grid gap-2 sm:grid-cols-2">
+                <div>
+                  <label htmlFor={`exp-title-${i}`} className="mb-1 block text-xs font-semibold text-muted">Title</label>
+                  <input id={`exp-title-${i}`} className={field} placeholder="Software Engineering Intern" value={x.title} onChange={(e) => setExperience(i, { title: e.target.value })} />
+                </div>
+                <div>
+                  <label htmlFor={`exp-company-${i}`} className="mb-1 block text-xs font-semibold text-muted">Company or organization</label>
+                  <input id={`exp-company-${i}`} className={field} placeholder="Company, lab or club" value={x.company} onChange={(e) => setExperience(i, { company: e.target.value })} />
+                </div>
+                <div className="sm:col-span-2">
+                  <label htmlFor={`exp-dates-${i}`} className="mb-1 block text-xs font-semibold text-muted">Dates</label>
+                  <input id={`exp-dates-${i}`} className={field} placeholder="May 2025 – Aug 2025" value={x.dates} onChange={(e) => setExperience(i, { dates: e.target.value })} />
+                </div>
+                <div className="sm:col-span-2">
+                  <label htmlFor={`exp-summary-${i}`} className="mb-1 block text-xs font-semibold text-muted">What you did</label>
+                  <textarea id={`exp-summary-${i}`} rows={2} className={field} placeholder="Built…, analyzed…, led…" value={x.summary} onChange={(e) => setExperience(i, { summary: e.target.value })} />
+                </div>
+              </div>
+              <button type="button" onClick={() => removeExperience(i)} className="mt-2 text-xs font-medium text-muted hover:text-red-600">
+                Remove
+              </button>
             </li>
           ))}
         </ul>

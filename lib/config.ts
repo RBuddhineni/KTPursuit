@@ -34,6 +34,13 @@ export const config = {
   jobApiProvider: () => (v("JOB_API_PROVIDER") ?? "jsearch").toLowerCase(),
   /** "sample" opts into the fake demo directory even in production (clearly labeled). */
   directorySource: () => v("DIRECTORY_SOURCE"),
+  /**
+   * "open": everyone who can open the app sees member-level directory info (names, interview
+   * reports, recruiter contacts; contact permissions still apply). Use this only when the app is
+   * reachable solely by KTP members, e.g. embedded behind the chapter app's own login.
+   * Anything else: members sign in with their directory email.
+   */
+  directoryAccess: (): "open" | "members" => (v("DIRECTORY_ACCESS")?.toLowerCase() === "open" ? "open" : "members"),
 };
 
 /** Server can read/write the directory database. */
