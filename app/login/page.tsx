@@ -57,7 +57,10 @@ function LoginForm({ next, initialError }: { next: string; initialError: string 
       </p>
       <Card className="mt-6">
         {!configured ? (
-          <p className="text-sm text-muted">Member sign-in isn&apos;t configured on this deployment yet.</p>
+          <p className="text-sm text-muted">
+            Member sign-in isn&apos;t configured on this deployment yet. (Admins: set NEXT_PUBLIC_SUPABASE_URL and
+            NEXT_PUBLIC_SUPABASE_ANON_KEY for this project&apos;s Production environment, then redeploy.)
+          </p>
         ) : state === "sent" ? (
           <div role="status">
             <p className="font-semibold text-navy">Check your email</p>
