@@ -8,6 +8,8 @@ Built by KTP Alpha Eta pledges (Push2Prod). A student uploads a resume and picks
 
 ## Contents
 
+> **Deploying?** Follow [DEPLOY.md](DEPLOY.md).
+
 1. [Run it locally](#run-it-locally)
 2. [How it works](#how-it-works)
 3. [Privacy and security model](#privacy-and-security-model)
