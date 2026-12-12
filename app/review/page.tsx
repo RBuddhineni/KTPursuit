@@ -149,7 +149,7 @@ function ReviewForm({ initial, prefs, mock }: { initial: Profile; prefs: Prefere
                 </div>
                 <div className="sm:col-span-2">
                   <label htmlFor={`exp-summary-${i}`} className="mb-1 block text-xs font-semibold text-muted">What you did</label>
-                  <textarea id={`exp-summary-${i}`} rows={2} className={field} placeholder="Built…, analyzed…, led…" value={x.summary} onChange={(e) => setExperience(i, { summary: e.target.value })} />
+                  <textarea id={`exp-summary-${i}`} rows={3} className={field} placeholder="Built…, analyzed…, led…" value={x.summary} onChange={(e) => setExperience(i, { summary: e.target.value })} />
                 </div>
               </div>
               <button type="button" onClick={() => removeExperience(i)} className="mt-2 text-xs font-medium text-muted hover:text-red-600">
