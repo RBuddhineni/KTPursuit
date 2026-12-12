@@ -24,6 +24,8 @@ import type {
   SourceRef,
 } from "./types";
 
+const NO_EMAIL_REASON = "No email address; can't reliably match this person across tabs.";
+
 export type SheetTab = { title: string; values: string[][] };
 
 export type NormalizeOptions = {
@@ -245,7 +247,7 @@ function rowsFromTab(tab: SheetTab, tabIndex: number, opts: Required<Pick<Normal
     if (historical) for (const e of experiences) if (e.category === "current") e.category = "past";
 
     const reviewReasons: string[] = [];
-    if (!emails.length) reviewReasons.push("No email address; can't reliably match this person across tabs.");
+    if (!emails.length) reviewReasons.push(NO_EMAIL_REASON);
 
     rows.push({
       tabIndex,
@@ -316,7 +318,8 @@ function mergeGroup(rows: RowMember[]): MemberRecord {
   const contactPermission: ContactPermission = perms.includes("no") ? "no" : perms.find((p) => p !== "unknown") ?? "unknown";
   const status: MemberStatus = primary.status !== "unknown" ? primary.status : sorted.find((r) => r.status !== "unknown")?.status ?? "unknown";
 
-  const reviewReasons = [...new Set(sorted.flatMap((r) => r.reviewReasons))];
+  // A row without an email that merged with a row that has one is no longer a problem.
+  const reviewReasons = [...new Set(sorted.flatMap((r) => r.reviewReasons))].filter((r) => !(emails.length && r === NO_EMAIL_REASON));
   if (experiences.some((e) => e.needsReview)) reviewReasons.push("Some company/role entries couldn't be parsed confidently.");
 
   const normalizedName = normName(primary.fullName);

@@ -115,6 +115,37 @@ describe("Supabase sign-in", () => {
   });
 });
 
+describe("DIRECTORY_ACCESS=open (app only reachable by members)", () => {
+  beforeEach(() => {
+    vi.stubEnv("DIRECTORY_ACCESS", "open");
+    vi.stubEnv("CHAPTER_PASSCODE", "");
+    vi.stubEnv("NODE_ENV", "production");
+  });
+
+  it("everyone gets member data without signing in, and contact permissions still apply", async () => {
+    const { body } = await post(["Salesforce", "Apple", "Google"]);
+    expect(body.access).toMatchObject({ level: "member", method: "open" });
+    const conns = Object.values(body.companies).flatMap((c) => c.connections ?? []);
+    expect(conns.length).toBeGreaterThan(0);
+    for (const c of conns) {
+      expect(c.contactPermission).not.toBe("no");
+      if (c.contactPermission !== "yes") expect(c.email).toBeNull();
+    }
+    expect(Array.isArray(body.companies.Google.recruiters)).toBe(true);
+  });
+
+  it("admin tools still require an admin", async () => {
+    const { POST } = await import("@/app/api/admin/sync/route");
+    expect((await POST(new Request("http://test", { method: "POST", body: "{}" }))).status).toBe(403);
+  });
+
+  it("is off unless set to exactly 'open'", async () => {
+    vi.stubEnv("DIRECTORY_ACCESS", "yes");
+    const { body } = await post(["Salesforce"]);
+    expect(body.access.level).toBe("none");
+  });
+});
+
 describe("passcode in production", () => {
   it("can't unlock real directory data", async () => {
     vi.stubEnv("NODE_ENV", "production");

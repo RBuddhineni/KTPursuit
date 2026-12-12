@@ -10,6 +10,9 @@
  *
  * The old chapter passcode still works, but ONLY in local development or when the app is
  * showing the fake sample directory. It can never unlock real member data in production.
+ *
+ * DIRECTORY_ACCESS=open skips member sign-in entirely: every visitor gets member access (admins
+ * still sign in for /admin). Only for deployments that only KTP members can reach.
  */
 import { cookies } from "next/headers";
 import { connection } from "next/server";
@@ -22,7 +25,7 @@ import { getAuthClient } from "@/lib/supabase/server";
 export type AccessLevel = "none" | "member" | "admin";
 export type Viewer = {
   level: AccessLevel;
-  method: "supabase" | "passcode" | null;
+  method: "supabase" | "passcode" | "open" | null;
   email: string | null;
   /** Why access is "none", when someone did try to sign in. */
   reason: "not_in_directory" | "unverified_email" | "auth_error" | null;
@@ -66,6 +69,9 @@ export async function getViewer(store: DirectoryStore, directory: DirectoryInfo)
   if (passcodeAllowed(directory) && isUnlocked((await cookies()).get(COOKIE)?.value)) {
     // In local development the passcode also opens the admin page, so imports can be tested.
     return { level: isProduction() ? "member" : "admin", method: "passcode", email: null, reason: null };
+  }
+  if (config.directoryAccess() === "open") {
+    return { level: "member", method: "open", email: fallback.email, reason: null };
   }
   return fallback;
 }

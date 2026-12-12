@@ -27,6 +27,8 @@ export function AccountMenu() {
   if (access.level === "none") {
     return auth.supabase ? <Link href="/login" className="hover:text-navy">Sign in</Link> : null;
   }
+  // Open access: nobody needs to sign in, so show nothing (admins use /login directly).
+  if (access.method === "open") return null;
   return (
     <span className="flex items-center gap-4">
       {access.level === "admin" && <Link href="/admin" className="hover:text-navy">Admin</Link>}
@@ -67,6 +69,9 @@ export function UnlockForm({ onUnlocked }: { onUnlocked: () => void }) {
 /** Shown inside the navy network panel on /results. */
 export function AccessPanel({ session, onChanged }: { session: Session; onChanged: () => void }) {
   const { access, auth } = session;
+  if (access.method === "open") {
+    return <p className="mt-3 text-sm text-white/80">Names and permitted contact details are shown below.</p>;
+  }
   if (access.level !== "none") {
     return (
       <p className="mt-3 text-sm text-white/80">

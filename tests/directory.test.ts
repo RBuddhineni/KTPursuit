@@ -89,6 +89,18 @@ describe("normalizeDirectory", () => {
     expect(snap.stats.mergedDuplicates).toBeGreaterThanOrEqual(1);
   });
 
+  it("a row without an email that merged with one that has it isn't flagged as missing an email", () => {
+    const old = normalizeDirectory(
+      [
+        { title: "Alumni + Actives", values: [MAIN_HEADER, row({ Name: "Pat Example", "Pledge Class": "Zeta", Email: "pat@example.com", "Grad Semester": "W15" })] },
+        { title: "Alumni (pre-2022)", values: [OLD_HEADER, ["Pat Example", "Zeta", "", "2015", "", "", "", "", ""]] },
+      ],
+      { now: NOW },
+    );
+    expect(old.members).toHaveLength(1);
+    expect(old.members[0].reviewReasons.join(" ")).not.toMatch(/No email/);
+  });
+
   it("never merges different emails just because names match", () => {
     const sams = snap.members.filter((m) => m.fullName === "Sam Lee");
     expect(sams).toHaveLength(2);

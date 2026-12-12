@@ -6,6 +6,7 @@ import type { Job, Preferences, Profile as ProfileT } from "@/lib/schemas";
 import { Profile } from "@/lib/schemas";
 import { FIT_SYSTEM, PROFILE_SYSTEM, fitUserPrompt, profileUserPrompt } from "./prompts";
 import { mockFit, mockProfile } from "./mock";
+import { parseExperiences } from "@/lib/resume/experience";
 
 const MODEL = "claude-opus-5-5";
 
@@ -42,12 +43,19 @@ async function structured<T extends z.ZodType>(opts: {
 
 export async function extractProfile(resumeText: string): Promise<ProfileT> {
   if (isMockMode()) return mockProfile(resumeText);
-  return structured({
+  const profile = await structured({
     schema: Profile,
     system: PROFILE_SYSTEM,
     user: profileUserPrompt(resumeText),
-    effort: "low", // simple extraction; low effort is fast and cheap
+    effort: "medium", // low effort skipped and merged roles too often
   });
+  const experiences = profile.experiences.filter((e) => e.title.trim() || e.company.trim() || e.summary.trim());
+  // Safety net: if the model found no experience, fall back to the rule-based reader.
+  if (experiences.length === 0) {
+    const parsed = parseExperiences(resumeText);
+    if (parsed.length) return { ...profile, experiences: parsed };
+  }
+  return { ...profile, experiences };
 }
 
 const FitResult = z.object({
